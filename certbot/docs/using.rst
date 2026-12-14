@@ -342,6 +342,8 @@ dns-enum_               Y    N    DNS Authentication using enum DNS
 dns-hosttech_           Y    N    DNS Authentication using the Hosttech DNS API
 dns-nicmanager_         Y    N    DNS Authentication using the nicmanager AnycastDNS API
 dns-connbyte_           Y    N    DNS Authentication using the ConnByte DNS API
+dns-realtimeregister_   Y    N    DNS Authentication using the Realtime Register API
+dns-noderings_          Y    N    DNS Authentication using the NodeRings DNS API
 ======================= ==== ==== =================================================================
 
 .. _haproxy: https://github.com/greenhost/certbot-haproxy
@@ -385,6 +387,8 @@ dns-connbyte_           Y    N    DNS Authentication using the ConnByte DNS API
 .. _dns-hosttech: https://github.com/bunkerity/certbot-dns-hosttech
 .. _dns-nicmanager: https://github.com/jp1337/certbot-dns-nicmanager
 .. _dns-connbyte: https://github.com/SteffenBarthel/certbot-dns-connbyte
+.. _dns-realtimeregister: https://github.com/PJEilers/certbot-realtimeregister-dns
+.. _dns-noderings: https://github.com/noderings/certbot-dns-noderings
 
 If you're interested, you can also :ref:`write your own plugin <dev-plugin>`.
 
@@ -504,9 +508,25 @@ RSA and ECDSA keys
 
 Certbot supports two certificate private key algorithms: ``rsa`` and ``ecdsa``.
 
-As of version 2.0.0, Certbot defaults to ECDSA ``secp256r1`` (P-256) certificate private keys
-for all new certificates. Existing certificates will continue to renew using their existing key
-type, unless a key type change is requested.
+As of version 5.11.0, Certbot defaults to ECDSA ``secp384r1`` (P-384)
+certificate private keys for all new certificates. For most users, new
+certificates and certificate renewals will automatically switch to using P-384.
+If you don't want to wait for your certificates to renew automatically, you can
+run ``certbot renew --force-renewal``, though you may run into rate limits. If for
+some reason you need to keep using P-256 keys, you can specify that curve with
+any of certbot's commands using ``--elliptic-curve secp256r1``. Existing RSA
+certificates will continue to renew using RSA.
+
+.. warning:: If your P-256 certificate was initially issued with ``--reuse-key``
+   set, ``certbot renew`` will reuse that insecure key. To migrate your certificate
+   to a more secure P-384 key while retaining your key's ``reuse_key`` setting, you
+   have two options:
+
+   1. If ALL of your certificates use ``--reuse-key``, you can migrate them all at once by manually running ``certbot renew --force-renewal --reuse-key --new-key --elliptic-curve secp384r1``
+
+   2. If only some of your certificates use ``--reuse-key``, you'll need to run the invocation above for each certificate along with ``--cert-name YOUR_CERT_NAME``. You can get a list of your certificate names with ``certbot certificates``.
+
+   Be mindful that running ``certbot certonly`` generally will not retain a key's settings (e.g. ``reuse_key``), so if you use ``certbot certonly``, be sure to enumerate settings you want to retain as CLI options.
 
 The type of key used by Certbot can be controlled through the ``--key-type`` option.
 You can use the ``--elliptic-curve`` option to control the curve used in ECDSA
@@ -889,7 +909,7 @@ If this is successful, the new renewal options will be saved and will apply to f
 You will need to specify the ``--cert-name``, which can be found by running ``certbot certificates``.
 
 A list of common options that may be updated with the ``reconfigure`` command can be found by running
-``certbot help reconfigure``.
+``certbot --help reconfigure``.
 
 As a practical example, if you were using the ``webroot`` authenticator and had relocated your website to another directory,
 you can change the ``--webroot-path`` to the new directory using the following command:
@@ -1262,17 +1282,18 @@ Configuration file
 ==================
 
 Certbot accepts a global configuration file that applies its options to all invocations
-of Certbot. Certificate-specific configuration choices are stored in the ``.conf``
-files that can be found in ``/etc/letsencrypt/renewal``. See
-`Modifying the Renewal Configuration of Existing Certificates`_ for more information
-about modifying certificate-specific options. Note that it is not recommended to modify
-these certificate-specific renewal configuration files manually.
+of Certbot, and stores certificate-specific configuration choices in the ``.conf`` files
+that can be found in ``/etc/letsencrypt/renewal``. Note it is not recommended to modify
+the certificate-specific renewal configuration files manually (the format is different
+from cli.ini, and errors will result in silently rewriting the file). Instead modify
+the global cli.ini, or see `Modifying the Renewal Configuration of Existing Certificates`_
+for information about modifying certificate-specific options.
 
 By default no cli.ini file is created (though it may exist already if you installed Certbot
 via a package manager, for instance).
 After creating one it is possible to specify the location of this configuration file with
 ``certbot --config cli.ini`` (or shorter ``-c cli.ini``). An
-example configuration file is shown below:
+example global configuration file is shown below:
 
 .. include:: ../examples/cli.ini
    :code: ini
